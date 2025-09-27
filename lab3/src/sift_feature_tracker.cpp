@@ -16,32 +16,19 @@ SiftFeatureTracker::SiftFeatureTracker() : FeatureTracker(), detector(SIFT::crea
 // ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~  ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~
 // Complete the `detectKeypoints` and `describeKeypoints`
 
-/** TODO: this function detects keypoints in an image.
-    @param[in] img Image input where to detect keypoints.
-    @param[out] keypoints List of keypoints detected on the given image.
-*/
+/** Detect keypoints in an image. */
 void SiftFeatureTracker::detectKeypoints(const cv::Mat& img,
                                          std::vector<KeyPoint>* keypoints) const {
   CHECK_NOTNULL(keypoints);
   // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
   // ~~~~ begin solution
-  //
-  //     **** TODO: FILL IN HERE ***
-  //
-  //     Hint: look at the header file for this class in the include folder.
-  //     There is a private member of the class that you can use directly for
-  //     this function, and you should only need one function call.
-  //
+  // Use the SIFT detector to detect keypoints in the image
+  detector->detect(img, *keypoints);
   // ~~~~ end solution
   // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 }
 
-/** TODO: this function describes keypoints in an image.
-    @param[in] img Image used to detect the keypoints.
-    @param[in, out] keypoints List of keypoints detected on the image. Depending
-    on the detector used, some keypoints might be added or removed.
-    @param[out] descriptors List of descriptors for the given keypoints.
-*/
+/** Describe keypoints in an image. */
 void SiftFeatureTracker::describeKeypoints(const cv::Mat& img,
                                            std::vector<KeyPoint>* keypoints,
                                            cv::Mat* descriptors) const {
@@ -49,13 +36,8 @@ void SiftFeatureTracker::describeKeypoints(const cv::Mat& img,
   CHECK_NOTNULL(descriptors);
   // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
   // ~~~~ begin solution
-  //
-  //     **** TODO: FILL IN HERE ***
-  //
-  //     Hint: look at the header file for this class in the include folder.
-  //     There is a private member of the class that you can use directly for
-  //     this function, and you should only need one function call.
-  //
+  // Use the SIFT detector to compute descriptors for the keypoints
+  detector->compute(img, *keypoints, *descriptors);
   // ~~~~ end solution
   // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 }
@@ -70,11 +52,9 @@ void SiftFeatureTracker::matchDescriptors(const cv::Mat& descriptors_1,
                                           std::vector<std::vector<DMatch>>* matches,
                                           std::vector<cv::DMatch>* good_matches) const {
   CHECK_NOTNULL(matches);
+  CHECK_NOTNULL(good_matches);
 
   // Here we initialize a cv::FlannBasedMatcher for you
-  //
-  // Note: if you look at the OpenCV documentation, you should be able to find
-  // some tutorials that can greatly help you complete this function.
   FlannBasedMatcher matcher;
 
   // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -88,10 +68,7 @@ void SiftFeatureTracker::matchDescriptors(const cv::Mat& descriptors_1,
   // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
   //
   // ~~~~ begin solution
-  //
-  //     **** TODO: FILL IN HERE ***
-  //     Hint: you should be able to do it using one function call on `matcher`
-  //
+  matcher.knnMatch(descriptors_1, descriptors_2, *matches, 2);
   // ~~~~ end solution
 
   // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -99,14 +76,17 @@ void SiftFeatureTracker::matchDescriptors(const cv::Mat& descriptors_1,
   //   the handout). Make use of the DMatch structure.
 
   // ~~~~ begin solution
-  //
-  //     **** TODO: FILL IN HERE ***
-  //     Hint: you need to write a for loop that iterate through all the matches
-  //     obtained from the previous step, and perform a check on it to see
-  //     whether it can go into the good_matches vector.
-  //     Hint 2: make sure to consider the situation where matches[i] is fewer
-  //     than 2.
-  //
+  good_matches->clear();
+  const float ratio_thresh = 0.75f;  // Lowe’s ratio test threshold
+  for (size_t i = 0; i < matches->size(); i++) {
+    if ((*matches)[i].size() >= 2) {
+      const DMatch& m1 = (*matches)[i][0];
+      const DMatch& m2 = (*matches)[i][1];
+      if (m1.distance < ratio_thresh * m2.distance) {
+        good_matches->push_back(m1);
+      }
+    }
+  }
   // ~~~~ end solution
   // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 }
