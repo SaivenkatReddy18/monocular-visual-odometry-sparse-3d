@@ -43,9 +43,8 @@ void AkazeFeatureTracker::detectKeypoints(const cv::Mat& img,
   CHECK_NOTNULL(keypoints);
   // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
   // ~~~~ begin solution
-  //
-  //     **** TODO: FILL IN HERE ***
-  //
+  // Use the AKAZE detector to detect keypoints
+  detector->detect(img, *keypoints);
   // ~~~~ end solution
   // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 }
@@ -57,9 +56,8 @@ void AkazeFeatureTracker::describeKeypoints(const cv::Mat& img,
   CHECK_NOTNULL(descriptors);
   // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
   // ~~~~ begin solution
-  //
-  //     **** TODO: FILL IN HERE ***
-  //
+  // Use the AKAZE detector to compute descriptors for the keypoints
+  detector->compute(img, *keypoints, *descriptors);
   // ~~~~ end solution
   // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 }
@@ -81,9 +79,19 @@ void AkazeFeatureTracker::matchDescriptors(
   // tracker.
   //
   // ~~~~ begin solution
-  //
-  //     **** TODO: FILL IN HERE ***
-  //
+  matcher.knnMatch(descriptors_1, descriptors_2, *matches, 2);
+
+  good_matches->clear();
+  const float ratio_thresh = 0.75f;  // Lowe’s ratio test threshold
+  for (size_t i = 0; i < matches->size(); i++) {
+    if ((*matches)[i].size() >= 2) {
+      const DMatch& m1 = (*matches)[i][0];
+      const DMatch& m2 = (*matches)[i][1];
+      if (m1.distance < ratio_thresh * m2.distance) {
+        good_matches->push_back(m1);
+      }
+    }
+  }
   // ~~~~ end solution
   // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 }
