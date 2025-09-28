@@ -68,5 +68,16 @@ install(DIRECTORY images DESTINATION share/${PROJECT_NAME})
 install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
 install(DIRECTORY bags DESTINATION share/${PROJECT_NAME})
 
+# Farneback optical flow executable
+add_executable(optical_flow_farneback src/optical_flow_farneback.cpp)
+ament_target_dependencies(optical_flow_farneback OpenCV cv_bridge image_transport sensor_msgs)
+target_link_libraries(optical_flow_farneback ${OpenCV_LIBRARIES})
+
+target_include_directories(optical_flow_farneback PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+
+install(TARGETS optical_flow_farneback DESTINATION lib/${PROJECT_NAME})
+
 ament_package()
 
