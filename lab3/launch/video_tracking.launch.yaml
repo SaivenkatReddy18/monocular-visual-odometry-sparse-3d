@@ -1,26 +1,25 @@
 launch:
 
-    - arg:
-        name: "bag_name"
-        default: "30fps_424x240_2018-10-01-18-35-06"
-    - arg:
-        name: "path_to_dataset"
-        default: $(find-pkg-share lab_3)/bags/$(var bag_name)
-    - arg:
-        name: "descriptor"
-        default: SIFT
-    - arg:
-        name: "save_images"
-        default: "false"
-    - arg:
-        name: "show_images"
-        default: "true"
+  # Bag path argument (give absolute path or folder name directly)
+  - arg:
+      name: bag_name
+      default: /home/soumith/vnav/TEAM_7/lab3/bags/30fps_424x240_2018-10-01-18-35-06
 
-    - node:
-        pkg: lab_3
-        exec: track_features
-        name: track_features
-        param:
+  - arg:
+      name: descriptor
+      default: SIFT
+  - arg:
+      name: save_images
+      default: "false"
+  - arg:
+      name: show_images
+      default: "true"
+
+  - node:
+      pkg: lab_3
+      exec: track_features
+      name: track_features
+      param:
         - name: mode
           value: 1
         - name: descriptor
@@ -34,10 +33,10 @@ launch:
         - name: img2_path
           value: ""
 
-        remap:
+      remap:
         - from: "/images_topic"
           to: "/camera/color/image_raw"
 
-
-    - executable:
-        cmd: 'ros2 bag play $(var path_to_dataset) --clock --remap /tesse/left_cam/rgb/image_raw:=/camera/color/image_raw'
+  # Play the bag directly using the absolute bag_name path
+  - executable:
+      cmd: 'ros2 bag play $(var bag_name) --clock --remap /tesse/left_cam/rgb/image_raw:=/camera/color/image_raw'
