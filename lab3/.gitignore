@@ -1,0 +1,7 @@
+output/
+deliverables/*.png
+*.png
+*.jpg
+*.zip
+*.bak
+*.save

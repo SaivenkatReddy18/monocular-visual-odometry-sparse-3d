@@ -1,117 +1,204 @@
 #include "lk_feature_tracker.h"
 
-#include <glog/logging.h>
+#include <algorithm>
+#include <cstdio>
 
-#include <numeric>
-#include <opencv2/calib3d.hpp>
-#include <opencv2/highgui.hpp>
-#include <opencv2/imgproc.hpp>
-#include <opencv2/video/tracking.hpp>
-#include <vector>
+// ----------------------------
+// Ctor / Dtor
+// ----------------------------
+LKFeatureTracker::LKFeatureTracker() {}
+LKFeatureTracker::~LKFeatureTracker() {}
 
-#include "ring_buffer.hpp"
+// ----------------------------
+// Helpers
+// ----------------------------
+void LKFeatureTracker::detectHarrisCorners(const cv::Mat& gray,
+                                           std::vector<cv::Point2f>* pts) const {
+  std::vector<cv::Point2f> tmp;
+  cv::goodFeaturesToTrack(gray,
+                          tmp,
+                          max_corners_,         // maxCorners
+                          quality_,             // qualityLevel
+                          min_dist_,            // minDistance
+                          cv::noArray(),        // mask
+                          block_size_,          // blockSize
+                          use_harris_,          // useHarrisDetector
+                          harris_k_);           // k
 
-using namespace cv;
-
-/**
-  LK feature tracker Constructor.
-*/
-LKFeatureTracker::LKFeatureTracker() {
-  cv::namedWindow(window_name_, cv::WINDOW_NORMAL);
-}
-
-void LKFeatureTracker::printStats() const {
-  LOG(INFO) << "Avg. Keypoints 1 Size: " << avg_num_keypoints_img1_;
-  LOG(INFO) << "Avg. Keypoints 2 Size: " << avg_num_keypoints_img2_;
-  LOG(INFO) << "Avg. Number of matches: " << avg_num_matches_;
-  LOG(INFO) << "Avg. Number of good matches: NA";
-  LOG(INFO) << "Avg. Number of Inliers: " << avg_num_inliers_;
-  LOG(INFO) << "Avg. Inliers ratio: " << avg_inlier_ratio_;
-  LOG(INFO) << "Num. of samples: " << num_samples_;
-}
-
-LKFeatureTracker::~LKFeatureTracker() {
-  printStats();
-  cv::destroyWindow(window_name_);
-}
-
-/** TODO This is the main tracking function. It takes in the current frame and
- * detects features that correspond to the previous frame.
- @param[in] frame Current image frame
-*/
-void LKFeatureTracker::trackFeatures(const cv::Mat& frame) {
-  // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-  //  DELIVERABLE 8 | Feature Tracking: Lucas-Kanade Tracker
-  // ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~  ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~
-  //
-  // For this part, you will need to:
-  //
-  //   1. Using OpenCV’s documentation and the C++ API for the LK tracker, track
-  //   features for the video sequences we provided you by using the Harris
-  //   corner detector. Show the feature tracks at a given frame
-  //   extracted when using the Harris corners (consider using the 'show'
-  //   function below)
-  //
-  //   Hint 1: take a look at cv::goodFeaturesToTrack and
-  //   cv::calcOpticalFlowPyrLK
-  //
-  //   2. Add an extra entry in the table you made previously for the Harris +
-  //   LK tracker
-  //
-  //   Note: LKFeatureTracker does not inherit from the base tracker like other
-  //   feature trackers, so you need to also implement the statistics gathering
-  //   code right here.
-  //
-  // ~~~~ begin solution
-  //
-  //     **** TODO: FILL IN HERE ***
-  //
-  // ~~~~ end solution
-  // ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~
-  //                             end deliverable 8
-  // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-}
-
-bool LKFeatureTracker::inlierMaskComputation(const std::vector<Point2f>& pts1,
-                                             const std::vector<Point2f>& pts2,
-                                             std::vector<uchar>* inlier_mask) const {
-  CHECK_NOTNULL(inlier_mask);
-
-  bool mask_computed = true;  // always optimistic...
-  static constexpr double max_dist_from_epi_line_in_px = 3.0;
-  static constexpr double confidence_prob = 0.99;
-  try {
-    findFundamentalMat(pts1,
-                       pts2,
-                       FM_RANSAC,
-                       max_dist_from_epi_line_in_px,
-                       confidence_prob,
-                       *inlier_mask);
-  } catch (...) {
-    LOG(WARNING) << "Inlier Mask could not be computed, this can happen if there"
-                    "are not enough features tracked.";
-    mask_computed = false;
+  if (!tmp.empty()) {
+    cv::cornerSubPix(gray,
+                     tmp,
+                     cv::Size(5, 5),           // winSize
+                     cv::Size(-1, -1),         // zeroZone
+                     cv::TermCriteria(cv::TermCriteria::EPS |
+                                       cv::TermCriteria::COUNT,
+                                       20, 0.01));
   }
-  return mask_computed;
+
+  *pts = std::move(tmp);
 }
 
-/** TODO Display image with tracked features from prev to curr on the image
- * corresponding to 'frame'
- * @param[in] frame The current image frame, to draw the feature track on
- * @param[in] prev The previous set of keypoints
- * @param[in] curr The set of keypoints for the current frame
- */
-void LKFeatureTracker::show(const cv::Mat& frame,
-                            std::vector<cv::Point2f>& prev,
-                            std::vector<cv::Point2f>& curr) {
-  // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-  // ~~~~ begin solution
-  //
-  //     **** TODO: FILL IN HERE ***
-  //
-  //     Hint: look at cv::line and cv::cirle functions.
-  //     Hint 2: use imshow to display the image
-  //
-  // ~~~~ end solution
-  // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+void LKFeatureTracker::refreshTracks(const std::vector<uchar>& keep_mask) {
+  std::vector<std::deque<cv::Point2f>> new_tracks;
+  new_tracks.reserve(tracks_.size());
+
+  size_t idx = 0;
+  for (size_t i = 0; i < tracks_.size() && idx < curr_pts_.size(); ++i) {
+    if (keep_mask[idx]) {
+      auto t = tracks_[i];
+      t.push_back(curr_pts_[idx]);
+      if (t.size() > history_len_) t.pop_front();
+      new_tracks.push_back(std::move(t));
+    }
+    ++idx;
+  }
+  tracks_.swap(new_tracks);
+}
+
+bool LKFeatureTracker::inlierMaskComputation(const std::vector<cv::Point2f>& pts1,
+                                             const std::vector<cv::Point2f>& pts2,
+                                             std::vector<uchar>* inlier_mask) {
+  if (pts1.size() < 8 || pts2.size() < 8) return false;
+
+  // Planar gating is fine for our demo; F-matrix also acceptable
+  cv::Mat mask = cv::findHomography(pts1, pts2, cv::RANSAC, 3.0);
+  if (mask.empty()) return false;
+
+  inlier_mask->assign(mask.begin<uchar>(), mask.end<uchar>());
+  return true;
+}
+
+// ----------------------------
+// Core: Track one new frame
+// ----------------------------
+void LKFeatureTracker::trackFeatures(const cv::Mat& frame) {
+  CV_Assert(!frame.empty());
+
+  // Ensure we work in grayscale
+  cv::Mat gray;
+  if (frame.channels() == 3) cv::cvtColor(frame, gray, cv::COLOR_BGR2GRAY);
+  else gray = frame;
+
+  // First frame: detect, seed tracks, store gray
+  if (prev_gray_.empty()) {
+    detectHarrisCorners(gray, &prev_pts_);
+    tracks_.clear();
+    tracks_.reserve(prev_pts_.size());
+    for (const auto& p : prev_pts_) {
+      std::deque<cv::Point2f> t;
+      t.push_back(p);
+      tracks_.push_back(std::move(t));
+    }
+    prev_gray_ = gray.clone();
+    return;
+  }
+
+  // If input size changed since last call, reset (treat like first frame)
+  if (prev_gray_.size() != gray.size()) {
+    prev_pts_.clear();
+    tracks_.clear();
+    detectHarrisCorners(gray, &prev_pts_);
+    tracks_.reserve(prev_pts_.size());
+    for (const auto& p : prev_pts_) {
+      std::deque<cv::Point2f> t;
+      t.push_back(p);
+      tracks_.push_back(std::move(t));
+    }
+    prev_gray_ = gray.clone();
+    return;
+  }
+
+  // If we somehow lost all points, (re)seed before attempting LK
+  if (prev_pts_.empty()) {
+    detectHarrisCorners(gray, &prev_pts_);
+    tracks_.clear();
+    tracks_.reserve(prev_pts_.size());
+    for (const auto& p : prev_pts_) {
+      std::deque<cv::Point2f> t;
+      t.push_back(p);
+      tracks_.push_back(std::move(t));
+    }
+    prev_gray_ = gray.clone();
+    return;
+  }
+
+  // Run pyramidal LK from prev_gray_ -> gray
+  curr_pts_.resize(prev_pts_.size());
+  cv::calcOpticalFlowPyrLK(prev_gray_, gray,
+                           prev_pts_, curr_pts_,
+                           status_, err_,
+                           win_size_, max_level_, termcrit_,
+                           0 /* flags */, 1e-4 /* minEigThreshold */);
+
+  // Optionally gate with geometric inliers
+  std::vector<uchar> inlier_mask;
+  const bool have_inliers = inlierMaskComputation(prev_pts_, curr_pts_, &inlier_mask);
+
+  // Build keep mask = LK status AND (if available) geometric inlier
+  std::vector<uchar> keep(status_.size(), 0);
+  for (size_t i = 0; i < status_.size(); ++i) {
+    if (!status_[i]) continue;
+    if (have_inliers && !inlier_mask[i]) continue;
+    keep[i] = 1;
+  }
+
+  // Compact points & update histories
+  std::vector<cv::Point2f> next_prev; next_prev.reserve(curr_pts_.size());
+  size_t write = 0;
+  for (size_t i = 0; i < curr_pts_.size(); ++i) {
+    if (!keep[i]) continue;
+    next_prev.push_back(curr_pts_[i]);
+
+    if (write < tracks_.size()) {
+      tracks_[write].push_back(curr_pts_[i]);
+      if (tracks_[write].size() > history_len_) tracks_[write].pop_front();
+    } else {
+      std::deque<cv::Point2f> t; t.push_back(curr_pts_[i]); tracks_.push_back(std::move(t));
+    }
+    ++write;
+  }
+  tracks_.resize(write);
+  prev_pts_.swap(next_prev);
+
+  // Top up if too few points remain
+  if (prev_pts_.size() < static_cast<size_t>(0.25 * max_corners_)) {
+    std::vector<cv::Point2f> new_pts; detectHarrisCorners(gray, &new_pts);
+    for (const auto& p : new_pts) { prev_pts_.push_back(p); std::deque<cv::Point2f> t; t.push_back(p); tracks_.push_back(std::move(t)); }
+  }
+
+  // Advance time
+  prev_gray_ = gray.clone();
+}
+
+// ----------------------------
+// Visualization
+// ----------------------------
+void LKFeatureTracker::show(const cv::Mat& frame, bool show_window) const {
+  cv::Mat vis = render(frame);
+  if (show_window) {
+    cv::imshow("LK", vis);
+    cv::waitKey(1);
+  }
+}
+
+cv::Mat LKFeatureTracker::render(const cv::Mat& frame) const {
+  if (frame.empty()) return frame.clone();
+  cv::Mat vis = frame.clone();
+  int track_count = 0;
+
+  for (const auto& t : tracks_) {
+    if (t.size() < 2) continue;
+    ++track_count;
+    for (size_t i = 1; i < t.size(); ++i) {
+      cv::line(vis, t[i - 1], t[i], cv::Scalar(0, 255, 0), 2, cv::LINE_AA);
+    }
+    cv::circle(vis, t.back(), 3, cv::Scalar(0, 255, 0), cv::FILLED, cv::LINE_AA);
+  }
+
+  cv::putText(vis,
+              "track count: " + std::to_string(track_count),
+              cv::Point(12, 32),
+              cv::FONT_HERSHEY_SIMPLEX, 0.9,
+              cv::Scalar(255, 255, 255), 2, cv::LINE_AA);
+  return vis;
 }
