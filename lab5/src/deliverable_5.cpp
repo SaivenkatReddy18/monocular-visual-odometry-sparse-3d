@@ -1,88 +1,90 @@
-/**
- * @file    deliverable_4.cpp
- * @brief   Rotation averaging using nonlinear optimization.
- */
-
-#include <deliverable_5.h>
-#include <gtsam/geometry/Rot3.h>
-#include <gtsam/inference/Symbol.h>
-#include <gtsam/nonlinear/LevenbergMarquardtOptimizer.h>
 #include <gtsam/nonlinear/NonlinearFactorGraph.h>
 #include <gtsam/nonlinear/Values.h>
-#include <gtsam/slam/PriorFactor.h>
-
-#include <random>
+#include <gtsam/nonlinear/LevenbergMarquardtOptimizer.h>
+#include <gtsam/geometry/Rot3.h>
+#include <gtsam/inference/Symbol.h>
+#include <gtsam/linear/NoiseModel.h>     // ✅ correct include for Jazzy build
+#include <gtsam/base/Vector.h>
+#include <gtsam/base/numericalDerivative.h>
+#include <iostream>
 #include <vector>
 
-using namespace std;
 using namespace gtsam;
 
-// This is just to generate random numbers.
-std::random_device rd_{};
-std::mt19937 gen_{rd_()};
+// Flatten 3x3 rotation to 9x1 vector (row-major)
+static Vector9 flattenRowMajor(const Rot3& R) {
+  Matrix3 M = R.matrix();
+  Vector9 v;
+  int k = 0;
+  for (int r = 0; r < 3; ++r)
+    for (int c = 0; c < 3; ++c)
+      v(k++) = M(r,c);
+  return v;
+}
 
-/* ************************************************************************* */
-int main(int argc, char* argv[]) {
-  // Note: this is not a ROS node.
+// Factor for Frobenius-norm rotation averaging
+class FrobeniusRotationFactor : public NoiseModelFactor1<Rot3> {
+  Rot3 Ri_;
 
-  // Create the ground-truth rotation matrix.
-  // Here a unit rotation.
-  Rot3 gt_rot;
-
-  // Simulate rotation measurements by corrupting the original matrix
-  // with noise.
-  static constexpr size_t N = 10;
-  vector<Rot3> measurements(N);
-  for (size_t i = 0; i < N; ++i) {
-    static Eigen::Matrix<double, 3, 1> e;
-    static constexpr double rot_std_dev = 1e-2;
-    static std::normal_distribution<> d_rotation{0, rot_std_dev};
-    e << d_rotation(gen_), d_rotation(gen_), d_rotation(gen_);
-    measurements.at(i) = gt_rot.expmap(e);
-    std::cout << measurements.at(i) << std::endl;
+  Vector errorVector(const Rot3& R) const {
+    return flattenRowMajor(R) - flattenRowMajor(Ri_);
   }
 
-  // TODO: Create a factor graph.
-  // Insert code below:
+public:
+  FrobeniusRotationFactor(Key key, const Rot3& Ri, const SharedNoiseModel& model)
+    : NoiseModelFactor1<Rot3>(model, key), Ri_(Ri) {}
 
-  // Define the rotation observation model.
-  Vector9 sigmas;
-  sigmas << 1e-2, 1e-2, 1e-2, 1e-2, 1e-2, 1e-2, 1e-2, 1e-2, 1e-2;
-  noiseModel::Diagonal::shared_ptr noise = noiseModel::Diagonal::Sigmas(sigmas);
+  Vector evaluateError(const Rot3& R,
+                       boost::optional<Matrix&> H = boost::none) const override {
+    if (H) {
+      auto f = [this](const Rot3& X){ return this->errorVector(X); };
+      *H = numericalDerivative11<Vector, Rot3>(f, R);
+    }
+    return errorVector(R);
+  }
+};
 
-  // Matrix3 rot_sum = measurements.at(0).matrix();
-  // for (int i = 1; i < measurements.size(); ++i) {
-  //   rot_sum += measurements.at(i).matrix();
-  // }
-
-  // TODO: Now, first create your own Frobenius Norm Factor, either in this
-  // file or in the deliverable_4.h header file. And use this new factor you
-  // created to build the corresponding factor graph to find the actual rotation
-  // matrix.
-  // Insert code below:
-
-  // TODO: Print your graph.
-  // Insert code below:
-
-  // Create the data structure to hold the initial estimate to the
-  // solution Intentionally initialize the variables off from the ground truth.
+int main() {
+  NonlinearFactorGraph graph;
   Values initial;
-  Matrix3 perturbation_matrix;
-  // Rotation along y of 0.785398 rads
-  perturbation_matrix << 0.7071069, 0.0, 0.7071066, 0.0, 1.0, 0.0, -0.7071066, 0.0,
-      0.7071069;
-  initial.insert(1, measurements.at(0) * Rot3(perturbation_matrix));
 
-  // TODO: You can also print your initial estimate, useful to compare against
-  // the actual result.
-  // Insert code below:
+  // Example rotation measurements (simulate noisy data)
+  std::vector<Rot3> Ri{
+    Rot3::RzRyRx( 0.10,  0.00,  0.00),
+    Rot3::RzRyRx( 0.00,  0.18,  0.02),
+    Rot3::RzRyRx(-0.08,  0.12,  0.07),
+    Rot3::RzRyRx( 0.05, -0.05,  0.01),
+    Rot3::RzRyRx( 0.00,  0.00,  0.10)
+  };
 
-  // TODO: Optimize the graph and print results.
-  // Insert code below:
+  Symbol Rkey('R', 0);
+  auto noise = gtsam::noiseModel::Diagonal::Sigmas(
+    (Vector(9) << Vector9::Constant(0.05)).finished());
 
-  // TODO: Print your final result, the initial and final error.
-  // Insert code below:
+  for (const auto& Rm : Ri)
+    graph.add(boost::make_shared<FrobeniusRotationFactor>(Rkey, Rm, noise));
 
+  initial.insert(Rkey, Rot3::Identity());
+
+  LevenbergMarquardtParams params;
+  params.setVerbosity("ERROR");
+  params.setMaxIterations(50);
+  LevenbergMarquardtOptimizer optimizer(graph, initial, params);
+  Values result = optimizer.optimize();
+
+  std::cout << "Initial Rotation:\n"   << initial.at<Rot3>(Rkey).matrix() << "\n\n";
+  std::cout << "Optimized Rotation*:\n" << result.at<Rot3>(Rkey).matrix()  << "\n\n";
+
+  // Closed-form check: projection of sum(Ri)
+  Matrix3 N = Matrix3::Zero();
+  for (const auto& Rm : Ri) N += Rm.matrix();
+  Eigen::JacobiSVD<Matrix3> svd(N, Eigen::ComputeFullU | Eigen::ComputeFullV);
+  Matrix3 Rproj = svd.matrixU() * svd.matrixV().transpose();
+  if (Rproj.determinant() < 0) {
+    Matrix3 U = svd.matrixU();
+    U.col(2) *= -1.0;
+    Rproj = U * svd.matrixV().transpose();
+  }
+  std::cout << "Closed-form average (Proj(sum Ri)):\n" << Rproj << "\n";
   return 0;
 }
-/* ************************************************************************* */
