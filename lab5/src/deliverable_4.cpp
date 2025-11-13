@@ -94,6 +94,13 @@ class SfmNode : public rclcpp::Node {
     // TODO: Add a prior on pose x0. This indirectly specifies where the origin
     // is.
     // Insert code below:
+    {
+      // Reasonable small prior to anchor the gauge (orientation tighter than position)
+      auto posePriorNoise = noiseModel::Diagonal::Sigmas(
+          (Vector(6) << 1e-3, 1e-3, 1e-3, 1e-2, 1e-2, 1e-2).finished());
+      graph.add(PriorFactor<Pose3>(Symbol('x', 0), camera_poses[0], posePriorNoise));
+    }
+    // End prior on x0.
 
     // Simulated measurements from each camera pose.
     // A vector of pairs, where for each pair in the vector, the first component
@@ -106,6 +113,17 @@ class SfmNode : public rclcpp::Node {
     // TODO: Add GenericProjectionFactor factors to the graph.
     // Use the character 'l' to symbolize landmarks, and 'x' to symbolize poses.
     // Insert code below:
+    for (const auto& m : measurements) {
+      const size_t cam_idx = m.first;
+      const Keypoint& kp = m.second;
+      graph.add(GenericProjectionFactor<Pose3, Point3, Cal3_S2>(
+          kp.kpt_coords_,               // measured pixel (u,v)
+          measurementNoise,             // pixel noise
+          Symbol('x', cam_idx),         // pose key
+          Symbol('l', kp.lmk_idx_),     // landmark key
+          K));                          // intrinsics
+    }
+    // End adding projection factors.
 
     // TODO: Because the structure-from-motion problem has a scale ambiguity,
     // the problem is still under-constrained Here we add a prior on the
@@ -113,6 +131,11 @@ class SfmNode : public rclcpp::Node {
     // distance between the first camera and the first landmark. All other
     // landmark positions are interpreted using this scale.
     // Insert code below:
+    {
+      auto pointPriorNoise = noiseModel::Isotropic::Sigma(3, 1e-2);
+      graph.add(PriorFactor<Point3>(Symbol('l', 0), landmarks[0], pointPriorNoise));
+    }
+    // End landmark prior.
 
     // Print the graph to debug.
     // graph.print("Graph");
@@ -143,34 +166,43 @@ class SfmNode : public rclcpp::Node {
 
     // Plot in Rviz the frame of reference of the cameras before/after
     // optimization.
-    // Initial
+
+    // Initial landmarks (offset slightly in -Z so colors don't fully overlap)
     std::vector<Point3> initial_landmarks;
     for (int i = 0; i < landmarks.size(); ++i) {
-      initial_landmarks.push_back(initialEstimate.at<Point3>(Symbol('l', i)));
+      auto p = initialEstimate.at<Point3>(Symbol('l', i));
+      p.z() -= 0.02;  // tiny separation
+      initial_landmarks.push_back(p);
     }
     DrawPoint3(landmarks_init_pub_, now(), initial_landmarks, marker_color::color_init);
+
+    // Initial poses
     std::vector<Pose3> initial_poses;
     for (int i = 0; i < camera_poses.size(); ++i) {
       initial_poses.push_back(initialEstimate.at<Pose3>(Symbol('x', i)));
     }
     DrawPoses3(poses_init_pub_, now(), initial_poses);
 
-    // Optimal
+    // Optimal landmarks (offset slightly in +Z)
     std::vector<Point3> optimal_landmarks;
     for (int i = 0; i < landmarks.size(); ++i) {
-      optimal_landmarks.push_back(result.at<Point3>(Symbol('l', i)));
+      auto p = result.at<Point3>(Symbol('l', i));
+      p.z() += 0.02;  // tiny separation
+      optimal_landmarks.push_back(p);
     }
     DrawPoint3(
         landmarks_optimal_pub_, now(), optimal_landmarks, marker_color::color_optimal);
+
+    // Optimal poses
     std::vector<Pose3> optimal_poses;
     for (int i = 0; i < camera_poses.size(); ++i) {
       optimal_poses.push_back(result.at<Pose3>(Symbol('x', i)));
     }
     DrawPoses3(poses_optimal_pub_, now(), optimal_poses);
 
-    // Plot in Rviz the ground-truth of the above variables (camera poses
-    // + landmarks).
+    // Ground-truth landmarks (no offset)
     DrawPoint3(landmarks_gt_pub_, now(), landmarks, marker_color::color_gt);
+    // Ground-truth poses
     DrawPoses3(poses_gt_pub_, now(), camera_poses);
 
     Marginals marginals(graph, result);

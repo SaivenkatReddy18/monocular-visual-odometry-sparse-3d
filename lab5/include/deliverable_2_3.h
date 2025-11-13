@@ -30,10 +30,16 @@ class MoCapPosition3Factor : public NoiseModelFactor1<Pose3> {
   gtsam::Vector evaluateError(const gtsam::Pose3& p,
                               boost::optional<gtsam::Matrix&> H = boost::none) const {
     // 3a. Complete definition of factor
-    // TODO:
-    // Return error vector and jacobian if requested (aka H !=
-    // boost::none).
-    return gtsam::Vector();
+    // Compute predicted translation and subtract measured point
+    // The Jacobian (3x6) corresponds to [I | 0] since translation
+    // is directly dependent only on the translational component.
+    if (H) {
+      *H = (gtsam::Matrix(3, 6) <<
+              1, 0, 0, 0, 0, 0,
+              0, 1, 0, 0, 0, 0,
+              0, 0, 1, 0, 0, 0).finished();
+    }
+    return (p.translation() - m_);
     // End 3a.
   }
 
