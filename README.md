@@ -114,73 +114,16 @@ Fix the topic name and retry.
 
 ## 4) Extract images from the bag (Terminal B)
 
-### Option A (recommended): Use a small ROS2 Python subscriber to save frames
 
-Create this script anywhere (example path shown). It subscribes to an image topic and saves PNG frames.
+
+
 
 **Create** `save_images_ros2.py`:
 ```bash
 cd /mnt/c/Users/seris/Downloads/SEM3/ComputerVision
-nano save_images_ros2.py
-```
 
-Paste this:
 
-```python
-import os
-import rclpy
-from rclpy.node import Node
-from sensor_msgs.msg import Image
-from cv_bridge import CvBridge
-import cv2
-
-class Saver(Node):
-    def __init__(self):
-        super().__init__("image_saver")
-        self.declare_parameter("topic", "/camera/camera/color/image_raw")
-        self.declare_parameter("out_dir", "/mnt/c/Users/seris/Downloads/SEM3/ComputerVision/minicity_3lap_visual/minicity_3lap_visual/extracted/images")
-        self.declare_parameter("max_frames", 200000)
-
-        self.topic = self.get_parameter("topic").value
-        self.out_dir = self.get_parameter("out_dir").value
-        self.max_frames = int(self.get_parameter("max_frames").value)
-
-        os.makedirs(self.out_dir, exist_ok=True)
-        self.bridge = CvBridge()
-        self.idx = 0
-
-        self.sub = self.create_subscription(Image, self.topic, self.cb, 10)
-        self.get_logger().info(f"Saving images from {self.topic} -> {self.out_dir}")
-
-    def cb(self, msg: Image):
-        if self.idx >= self.max_frames:
-            return
-        cv_img = self.bridge.imgmsg_to_cv2(msg, desired_encoding="bgr8")
-        out = os.path.join(self.out_dir, f"{self.idx:06d}.png")
-        cv2.imwrite(out, cv_img)
-        self.idx += 1
-        if self.idx % 100 == 0:
-            self.get_logger().info(f"saved {self.idx}")
-
-def main():
-    rclpy.init()
-    node = Saver()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
-
-if __name__ == "__main__":
-    main()
-```
-
-Now, with the bag still playing in Terminal A:
-
-1) Confirm the image topic:
-```bash
-ros2 topic list | grep image
-```
-
-2) Run the saver (adjust `topic:=...` if needed):
+Run the saver (adjust `topic:=...` if needed):
 ```bash
 python3 save_images_ros2.py \
   --ros-args \
@@ -190,17 +133,7 @@ python3 save_images_ros2.py \
 
 Stop it anytime with `Ctrl+C` once you have enough frames.
 
-### Option B (if you already have images)
-If your `extracted/images/` already exists, just verify counts:
 
-```bash
-ls -1 "/mnt/c/Users/seris/Downloads/SEM3/ComputerVision/minicity_3lap_visual/minicity_3lap_visual/extracted/images" | wc -l
-```
-
-If you have `.ini` sidecar files (Windows artifacts), delete them:
-```bash
-find "/mnt/c/Users/seris/Downloads/SEM3/ComputerVision/minicity_3lap_visual/minicity_3lap_visual/extracted/images" -type f -name "*.ini" -delete
-```
 
 ---
 
