@@ -166,6 +166,7 @@ source /mnt/c/Users/seris/Downloads/SEM3/ComputerVision/vo_env/bin/activate
 Activate venv, then run `vo.py`.
 
 ```bash
+ cd /mnt/c/Users/seris/Downloads/SEM3/ComputerVision/monocular_vo/src
  python3 vo.py
 ```
 
@@ -181,6 +182,7 @@ Expected behavior:
 This version reduces skipped frames and logs match statistics.
 
 ```bash
+ cd /mnt/c/Users/seris/Downloads/SEM3/ComputerVision/monocular_vo/src
  python3 vo_robust.py
 ```
 
@@ -197,11 +199,9 @@ This creates a sparse 3D point cloud (monocular scale is arbitrary).
 
 ```bash
 source /mnt/c/Users/seris/Downloads/SEM3/ComputerVision/vo_env/bin/activate
+cd /mnt/c/Users/seris/Downloads/SEM3/ComputerVision/monocular_vo/src
+python3 vo_sparse3d.py
 
-python3 "/mnt/c/Users/seris/Downloads/SEM3/ComputerVision/monocular_vo/src/vo_sparse3d.py" \
-  --images "/mnt/c/Users/seris/Downloads/SEM3/ComputerVision/minicity_3lap_visual/minicity_3lap_visual/extracted/images" \
-  --camera "/mnt/c/Users/seris/Downloads/SEM3/ComputerVision/minicity_3lap_visual/minicity_3lap_visual/extracted/meta/camera_info.yaml" \
-  --outdir "/mnt/c/Users/seris/Downloads/SEM3/ComputerVision/monocular_vo/output"
 ```
 
 ### Sanity cleanup (presentation-quality visualization)
